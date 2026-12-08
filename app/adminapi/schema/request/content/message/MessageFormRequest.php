@@ -97,7 +97,7 @@ class MessageFormRequest extends BaseFormRequest
 
     #[OA\Property(
         property: 'channel',
-        description: '发送渠道（如system=系统内，email=邮件）',
+        description: '发送渠道（如system=站内消息，email=邮件）',
         type: 'string',
         example: 'system',
         nullable: false

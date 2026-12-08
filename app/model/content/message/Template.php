@@ -37,6 +37,7 @@ class Template extends BaseModel
         'template_id',
         'title',
         'content_template',
+        'payload_template',
         'button_template',
         'url',
         'uni_url',
@@ -47,6 +48,9 @@ class Template extends BaseModel
         'minute',
         'is_system',
         'source',
+        'is_modified',
+        'modified_by',
+        'seed_snapshot',
         'tenant_id',
         'created_at',
         'updated_at',
@@ -54,8 +58,10 @@ class Template extends BaseModel
 
     protected $casts = [
         'id'          => 'string',
+        'key'         => 'string',
         'template_id' => 'string',
         'tenant_id'   => 'string',
+        'is_modified' => 'integer',
         'minute'      => 'integer',
         'enabled'     => 'integer',
     ];

@@ -86,6 +86,38 @@ final class TemplateController extends Crud
         return parent::index($request);
     }
 
+    #[OA\Post(
+        path: '/content/message/template/preview',
+        summary: '消息模板渲染预览（inline/database/custom）',
+        tags: ['消息模板'],
+    )]
+    #[Permission(code: 'message:template:read')]
+    #[DataResponse(example: [])]
+    public function preview(Request $request): \support\Response
+    {
+        try {
+            return Json::success('ok', $this->service->preview($request->post()));
+        } catch (\Throwable $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
+    #[OA\Get(
+        path: '/content/message/template/registered',
+        summary: '已注册消息模板列表（框架/插件/自定义）',
+        tags: ['消息模板'],
+    )]
+    #[Permission(code: 'message:template:list')]
+    #[DataResponse(example: [])]
+    public function registered(): \support\Response
+    {
+        try {
+            return Json::success('ok', $this->service->registeredTemplates());
+        } catch (\Throwable $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
     #[OA\Get(
         path: '/content/message/template/{id}',
         summary: '消息模板详情',
@@ -151,6 +183,57 @@ final class TemplateController extends Crud
         return parent::update($request);
     }
 
+    #[OA\Put(
+        path: '/content/message/template/{id}/enabled',
+        summary: '更新消息模板启用状态',
+        tags: ['消息模板'],
+        x: [
+            SchemaConstants::X_PROPERTY_IN    => 'id',
+            SchemaConstants::X_SCHEMA_REQUEST => IdRequest::class,
+        ]
+    )]
+    #[Permission(code: 'message:template:update')]
+    #[SimpleResponse(example: ['code' => 0, 'message' => 'success', 'data' => []])]
+    public function changeStatus(Request $request): \support\Response
+    {
+        try {
+            $data = $this->insertInput($request);
+            $id   = $request->route->param('id') ?: ($data['id'] ?? null);
+            if (empty($id) || !array_key_exists('enabled', $data)) {
+                throw new \Exception('参数异常缺少主键或启用状态');
+            }
+            $this->service->update($id, ['enabled' => $data['enabled']]);
+            return Json::success('ok', []);
+        } catch (\Throwable $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
+    #[OA\Post(
+        path: '/content/message/template/{id}/restore',
+        summary: '恢复种子模板默认值',
+        tags: ['消息模板'],
+        x: [
+            SchemaConstants::X_PROPERTY_IN    => 'id',
+            SchemaConstants::X_SCHEMA_REQUEST => IdRequest::class,
+        ]
+    )]
+    #[Permission(code: 'message:template:update')]
+    #[SimpleResponse(example: ['code' => 0, 'message' => 'success', 'data' => []])]
+    public function restore(Request $request): \support\Response
+    {
+        try {
+            $id = $request->route->param('id');
+            if (empty($id)) {
+                throw new \Exception('模板ID不能为空');
+            }
+            $this->service->restoreSeed($id);
+            return Json::success('ok', []);
+        } catch (\Throwable $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
     #[OA\Delete(
         path: '/content/message/template/{id}',
         summary: '删除消息模板',
@@ -169,9 +252,8 @@ final class TemplateController extends Crud
             if (empty($ids)) {
                 throw new \Exception('删除参数不能为空');
             }
-            // 检查模板是否被关联（服务层抛异常则被阻止）
-            $this->service->checkCanDelete($ids);
-            return parent::destroy($request);
+            $this->service->deleteTemplates($ids);
+            return Json::success('ok', []);
         } catch (\Throwable $e) {
             return Json::fail($e->getMessage());
         }
@@ -194,9 +276,8 @@ final class TemplateController extends Crud
             if (empty($ids)) {
                 throw new \Exception('删除参数不能为空');
             }
-            // 检查模板是否被关联（服务层抛异常则被阻止）
-            $this->service->checkCanDelete($ids);
-            return parent::destroy($request);
+            $this->service->deleteTemplates($ids);
+            return Json::success('ok', []);
         } catch (\Throwable $e) {
             return Json::fail($e->getMessage());
         }

@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace core\communication\email;
 
 use app\service\admin\system\config\ConfigService as AdminConfigService;
-use app\service\platform\system\ConfigService as PlatformConfigService;
+use core\communication\template\MessageTemplateFacade;
 use core\foundation\exception\handler\AdminException;
 use PHPMailer\PHPMailer\Exception;
 use PHPMailer\PHPMailer\PHPMailer;
@@ -33,7 +33,8 @@ class MailService
      * group_code → ConfigService 类名映射
      */
     private const CONFIG_SERVICE_MAP = [
-        'platform' => PlatformConfigService::class,
+        'default'  => AdminConfigService::class,
+        'platform' => AdminConfigService::class,
         'setting'  => AdminConfigService::class,
     ];
 
@@ -45,7 +46,7 @@ class MailService
     protected ?PHPMailer $mailer;
     protected string $groupCode;
 
-    public function __construct($host = null, $username = null, $password = null, $port = null, $encryption = null, string $groupCode = 'setting')
+    public function __construct($host = null, $username = null, $password = null, $port = null, $encryption = null, string $groupCode = 'default')
     {
         $this->groupCode = $groupCode;
         if (!extension_loaded('openssl')) {
@@ -71,13 +72,24 @@ class MailService
     {
         $configService = $this->resolveConfigService();
         $config        = $configService->config(self::SETTING_CONFIG_CODE, [], ['group_code' => $this->groupCode]);
+        if (empty($config) || empty($config['Host']) || empty($config['Username'])) {
+            throw new \RuntimeException('邮件服务未配置，请在后台系统设置中配置 SMTP 参数');
+        }
+        $relayHost = getenv('SMTP_HOST_OVERRIDE') ?: ($_ENV['SMTP_HOST_OVERRIDE'] ?? '');
+        $relayPort = getenv('SMTP_PORT_OVERRIDE') ?: ($_ENV['SMTP_PORT_OVERRIDE'] ?? '');
+
         $this->mailer->isSMTP(); // 使用 SMTP
-        $this->mailer->Host       = $host ?? $config['Host']; // 默认 SMTP 服务器地址
+        $this->mailer->Host       = $host ?? ($relayHost ?: $config['Host']); // 显式参数 > 本地中继 > 后台配置
         $this->mailer->SMTPAuth   = true; // 启用 SMTP 身份验证
         $this->mailer->Username   = $username ?? $config['Username']; // 默认 SMTP 用户名
         $this->mailer->Password   = $password ?? $config['Password']; // 默认 SMTP 密码
         $this->mailer->SMTPSecure = $encryption ?? $config['SMTPSecure']; // 默认加密方式
-        $this->mailer->Port       = $port ?? $config['Port']; // 默认 TCP 端口号
+        $this->mailer->Port       = (int) ($port ?? ($relayPort !== '' ? $relayPort : $config['Port'])); // 默认 TCP 端口号
+        $this->mailer->Timeout    = 10; // 避免 SMTP 不可达时长时间阻塞调用方
+        if ($relayHost !== '') {
+            // 本地中继地址与 SMTP 证书域名不同，保留原主机名做证书校验
+            $this->mailer->SMTPOptions = ['ssl' => ['peer_name' => (string) $config['Host']]];
+        }
     }
 
     /**
@@ -110,5 +122,32 @@ class MailService
         } catch (Exception $e) {
             return throw new AdminException($e->getMessage());// 发送失败，返回错误信息
         }
+    }
+
+    /**
+     * 基于统一模板机制发送邮件
+     *
+     * $code 为 options['template'] 的兼容快捷参数，非 null 时覆盖 options。
+     */
+    public function sendWithTemplate(string $to, ?string $code, array $vars, array $options = []): true|array
+    {
+        if ($code !== null) {
+            $options['template'] = $code;
+        }
+        if (isset($options['subject'])) {
+            $options['subject'] = (string)$options['subject'];
+        }
+
+        $rendered = MessageTemplateFacade::render('email', $code, $vars, $options);
+        if ($rendered === null) {
+            throw new AdminException('邮件模板未找到');
+        }
+
+        return $this->send(
+            $to,
+            (string)($rendered['subject'] ?? ''),
+            (string)($rendered['content'] ?? ''),
+            (string)($options['from_name'] ?? '')
+        );
     }
 }

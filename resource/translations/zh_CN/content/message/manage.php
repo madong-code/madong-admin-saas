@@ -15,7 +15,7 @@ return [
     'nav_value'    => '导航值',
     'template'     => '模板配置',
     'template_type' => '模板类型',
-    'type_system'  => '系统内',
+    'type_system'  => '站内消息',
     'type_sms'     => '短信',
     'type_email'   => '邮件',
     'type_webhook' => 'Webhook',

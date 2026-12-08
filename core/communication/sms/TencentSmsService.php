@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace core\communication\sms;
 
 use app\service\admin\system\config\ConfigService as AdminConfigService;
-use app\service\platform\system\ConfigService as PlatformConfigService;
+use core\communication\template\MessageTemplateFacade;
 use core\foundation\exception\handler\AdminException;
 use Overtrue\EasySms\EasySms;
 use Overtrue\EasySms\Exceptions\NoGatewayAvailableException;
@@ -33,7 +33,8 @@ class TencentSmsService
      * group_code → ConfigService 类名映射
      */
     private const CONFIG_SERVICE_MAP = [
-        'platform' => PlatformConfigService::class,
+        'default'  => AdminConfigService::class,
+        'platform' => AdminConfigService::class,
         'setting'  => AdminConfigService::class,
     ];
 
@@ -45,20 +46,30 @@ class TencentSmsService
     protected string $groupCode;
 
     /**
-     * @param string $groupCode 配置作用域，默认 'setting'（admin端），传 'platform' 读取平台端配置
+     * @param string $groupCode 配置作用域，默认 'default'（后台短信设置），兼容 'setting'/'platform'
      */
-    public function __construct(string $groupCode = 'setting')
+    public function __construct(string $groupCode = 'default')
     {
         $this->groupCode = $groupCode;
         $configService   = $this->resolveConfigService();
         $config          = $configService->config(self::SETTING_CONFIG_CODE, [], ['group_code' => $this->groupCode]);
+        if ($this->groupCode === 'default' && empty($config['access_key']) && empty($config['app_id'])) {
+            $config = $configService->config(self::SETTING_CONFIG_CODE, [], ['group_code' => 'setting']);
+        }
+        $sdkAppId        = trim((string)($config['sdk_app_id'] ?? $config['app_id'] ?? ''));
+        $secretId        = trim((string)($config['secret_id'] ?? $config['access_key'] ?? ''));
+        $secretKey       = trim((string)($config['secret_key'] ?? $config['app_key'] ?? ''));
+        $signName        = trim((string)($config['sign_name'] ?? ''));
         $this->easySms   = new EasySms([
             'default' => [
-                'driver' => 'tencent',
-                'config' => [
-                    'app_id'    => $config['access_key'] ?? '',//你的腾讯云App ID
-                    'app_key'   => $config['secret_key'] ?? '',//你的腾讯云App Key
-                    'sign_name' => $config['sign_name'] ?? '',//你的短信签名
+                'gateways' => ['qcloud'],
+            ],
+            'gateways' => [
+                'qcloud' => [
+                    'sdk_app_id' => $sdkAppId,//腾讯云短信 Sdk App ID
+                    'secret_id'  => $secretId,//腾讯云 SecretId
+                    'secret_key' => $secretKey,//腾讯云 SecretKey
+                    'sign_name'  => $signName,//短信签名
                 ],
             ],
         ]);
@@ -87,8 +98,34 @@ class TencentSmsService
                 'template' => $template,
                 'data'     => $data,
             ]);
-        } catch (NoGatewayAvailableException|\Exception $e) {
+        } catch (NoGatewayAvailableException $e) {
+            $details = [];
+            foreach ($e->getExceptions() as $gateway => $exception) {
+                $details[] = $gateway . ': ' . $exception->getMessage();
+            }
+            throw new AdminException($details ? implode('; ', $details) : $e->getMessage());
+        } catch (\Exception $e) {
             throw new AdminException($e->getMessage());
         }
+    }
+
+    /**
+     * 基于统一模板机制发送腾讯云短信
+     *
+     * $code 非 null 时覆盖 options['template']；未指定模板码时按配置优先级回退。
+     */
+    public function sendWithTemplate(string|int $to, ?string $code, array $vars, array $options = []): array
+    {
+        if ($code !== null) {
+            $options['template'] = $code;
+        }
+        $options['gateway'] = $options['gateway'] ?? 'tencent';
+
+        $rendered = MessageTemplateFacade::render('sms', $code, $vars, $options);
+        if ($rendered === null || empty($rendered['template_id'])) {
+            throw new AdminException('短信模板未找到');
+        }
+
+        return $this->send($to, (string)$rendered['template_id'], (array)($rendered['data'] ?? []));
     }
 }

@@ -52,6 +52,11 @@ return [
         [\app\adminapi\listener\content\MessagePushListener::class, 'handle'],
     ],
 
+    // 消息模板注册（框架/插件内置模板）
+    'communication.template.register' => [
+        [\core\communication\template\listener\FrameworkTemplateListener::class, 'handle'],
+    ],
+
     // 插件生命周期事件
     'plugin.installing' => [],
     'plugin.installed' => [

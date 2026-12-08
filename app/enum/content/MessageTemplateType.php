@@ -29,7 +29,7 @@ enum MessageTemplateType: string implements IEnum
     public function label(): string
     {
         return match ($this) {
-            self::SYSTEM  => '系统内',
+            self::SYSTEM  => '站内消息',
             self::SMS     => '短信',
             self::EMAIL   => '邮件',
             self::WEBHOOK => 'Webhook',

@@ -19,6 +19,7 @@ use app\model\content\message\Definition;
 use app\model\content\message\Template;
 use core\business\tenant\context\TenantContext;
 use core\communication\notify\enum\PushClientType;
+use core\communication\template\MessageTemplateFacade;
 use core\infrastructure\logger\Logger;
 use madong\helper\Arr;
 
@@ -274,18 +275,31 @@ class MessagePusher
             $title = strtr($title, $templateVars);
         }
 
-        // 渲染内容（从模板加载）
+        // 渲染内容：优先走统一模板内核（支持场景/来源/租户）；未命中时回退原有定义关联模板
         $content = $options['content'] ?? '';
-        if (empty($content)) {
+        $context = $options;
+        $context['definition_key'] = $definitionKey;
+        $context['tenant_id'] = $tenantId;
+        $rendered = null;
+        try {
+            $rendered = MessageTemplateFacade::render('system', $options['template'] ?? null, $templateVars, $context);
+        } catch (\Throwable $e) {
+            Logger::debug('MessagePusher 统一模板渲染失败，回退定义模板', ['error' => $e->getMessage()]);
+        }
+        if ($rendered !== null) {
+            $title = (string)($rendered['title'] ?? $title);
+            $content = (string)($rendered['content'] ?? $content);
+        } elseif (empty($content)) {
             $templateContent = $this->resolveTemplate($definition->id, $tenantId);
             if ($templateContent !== null) {
                 $content = strtr($templateContent, $templateVars);
             }
         }
 
-        // 移除 options 中的 title/content（避免传给 send 污染 messageData）
+        // 移除内核/渲染专用选项（避免传给 send 污染 messageData）
         $sendOptions = $options;
-        unset($sendOptions['title'], $sendOptions['content']);
+        unset($sendOptions['title'], $sendOptions['content'], $sendOptions['template'],
+            $sendOptions['source'], $sendOptions['subject'], $sendOptions['definition_key']);
 
         return $this->send(
             $userIds,
