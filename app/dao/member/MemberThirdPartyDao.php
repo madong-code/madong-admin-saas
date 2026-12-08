@@ -43,11 +43,7 @@ class MemberThirdPartyDao extends BaseDao
 
         if ($thirdParty) {
             // 更新绑定信息
-            foreach ($data as $key => $value) {
-                if (in_array($key, $thirdParty->fillable)) {
-                    $thirdParty->$key = $value;
-                }
-            }
+            $this->fillBindable($thirdParty, $data);
             $thirdParty->openid = $openid;
             $thirdParty->enabled = EnabledStatus::ENABLED->value;
             $thirdParty->save();
@@ -59,13 +55,9 @@ class MemberThirdPartyDao extends BaseDao
         $thirdParty->member_id = $memberId;
         $thirdParty->platform = $platform;
         $thirdParty->openid = $openid;
-        
-        foreach ($data as $key => $value) {
-            if (in_array($key, $thirdParty->fillable)) {
-                $thirdParty->$key = $value;
-            }
-        }
-        
+
+        $this->fillBindable($thirdParty, $data);
+
         $thirdParty->enabled = EnabledStatus::ENABLED->value;
         $thirdParty->save();
 
@@ -154,6 +146,18 @@ class MemberThirdPartyDao extends BaseDao
     }
 
     /**
+     * 按平台和 openid 查找绑定记录
+     */
+    public function findByOpenid(int $platform, string $openid): ?MemberThirdParty
+    {
+        return $this->query()
+            ->where('platform', $platform)
+            ->where('openid', $openid)
+            ->where('enabled', EnabledStatus::ENABLED->value)
+            ->first();
+    }
+
+    /**
      * 更新第三方登录令牌
      */
     public function updateToken(MemberThirdParty $thirdParty, string $accessToken, string $refreshToken = '', int $expiresIn = 0): bool
@@ -163,8 +167,21 @@ class MemberThirdPartyDao extends BaseDao
             $thirdParty->refresh_token = $refreshToken;
         }
         if ($expiresIn > 0) {
-            $thirdParty->expires_at = date('Y-m-d H:i:s', time() + $expiresIn);
+            $thirdParty->expires_at = time() + $expiresIn;
         }
         return $thirdParty->save();
+    }
+
+    /**
+     * 仅写入模型 fillable 字段（Eloquent 的 $fillable 是 protected，必须走 getter）
+     */
+    private function fillBindable(MemberThirdParty $thirdParty, array $data): void
+    {
+        $fillable = $thirdParty->getFillable();
+        foreach ($data as $key => $value) {
+            if (in_array($key, $fillable, true)) {
+                $thirdParty->$key = $value;
+            }
+        }
     }
 }

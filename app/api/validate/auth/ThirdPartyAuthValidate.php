@@ -24,9 +24,15 @@ class ThirdPartyAuthValidate extends BaseValidate
     /**
      * 验证规则
      */
-    protected array $rule = [
+    protected array $rules = [
         'platform' => 'required|integer|checkPlatform',
-        'openid' => 'required|string|max:255',
+        'purpose' => 'required|in:login,bind',
+        'render_scene' => 'string|max:64',
+        'scene_id' => 'required|string|max:128',
+        'ticket' => 'required|string|max:128',
+        'code' => 'required|string|max:512',
+        'state' => 'required|string|max:128',
+        'openid' => 'string|max:255',
         'unionid' => 'max:255',
         'nickname' => 'max:50',
         'avatar' => 'max:255',
@@ -44,6 +50,14 @@ class ThirdPartyAuthValidate extends BaseValidate
     protected array $messages = [
         'platform.required' => '平台类型不能为空',
         'platform.integer' => '平台类型必须是整数',
+        'platform.checkPlatform' => '无效的平台类型',
+        'platform.check_platform' => '无效的平台类型',
+        'purpose.required' => '授权场景不能为空',
+        'purpose.in' => '授权场景只能是 login 或 bind',
+        'scene_id.required' => '场景ID不能为空',
+        'ticket.required' => '绑定凭证不能为空',
+        'code.required' => '授权码不能为空',
+        'state.required' => '授权场景不能为空',
         'openid.required' => 'OpenID不能为空',
         'openid.string' => 'OpenID必须是字符串',
         'openid.max' => 'OpenID不能超过255个字符',
@@ -63,8 +77,12 @@ class ThirdPartyAuthValidate extends BaseValidate
      * 验证场景
      */
     protected array $scenes = [
-        'bind' => ['platform', 'openid', 'unionid', 'nickname', 'avatar', 'gender', 'country', 'province', 'city', 'access_token', 'refresh_token'],
-        'qrCode' => ['platform'],
+        'authorize' => ['platform', 'purpose', 'render_scene'],
+        'status'    => ['scene_id'],
+        'bindTicket'=> ['ticket'],
+        'bind'      => ['ticket'],
+        'relay'     => ['code', 'state'],
+        'qrCode'    => ['platform', 'render_scene'],
     ];
 
     /**

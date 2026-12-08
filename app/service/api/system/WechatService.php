@@ -2,93 +2,97 @@
 declare(strict_types=1);
 
 /**
- *+------------------
- * madong
- *+------------------
- * Copyright (c) https://gitee.com/motion-code  All rights reserved.
- *+------------------
- * Author: Mr. April (405784684@qq.com)
- *+------------------
- * Official Website: http://www.madong.tech
+ * 微信公共服务（公众号网页授权 / JSSDK）。
+ *
+ * 配置以后台 web_third_party_config 为准，config/wechat.php 仅作环境变量兜底。
  */
+
 namespace app\service\api\system;
 
-use app\model\system\config\Config;
+use app\enum\member\ThirdPartyPlatform;
+use app\service\core\third_party\ThirdPartyConfigService;
 use core\foundation\base\BaseService;
 use support\Redis;
 
-/**
- * 微信服务
- */
 class WechatService extends BaseService
 {
+    public function __construct(private readonly ThirdPartyConfigService $configService)
+    {
+    }
+
     /**
-     * 获取微信授权码
+     * 获取微信公众号网页授权地址
      */
     public function getWechatAuthCode(array $params): array
     {
-        $redirectUrl = $params['redirect_url'] ?? '';
-        
-        if (empty($redirectUrl)) {
+        $redirectUrl = (string) ($params['redirect_url'] ?? '');
+        if ($redirectUrl === '') {
             throw new \Exception('回调URL不能为空', 400);
         }
 
-        $config = config('wechat');
-        $appId = $config['app_id'] ?? '';
-        
-        if (empty($appId)) {
+        $config = $this->configService->get(ThirdPartyPlatform::WECHAT_OA);
+        if (($config['app_id'] ?? '') === '') {
             throw new \Exception('微信配置未完成', 500);
         }
 
-        // 生成授权URL
-        $scope = 'snsapi_userinfo'; // 需要获取用户信息
-        $state = md5(uniqid() . microtime(true));
-        
-        $authUrl = "https://open.weixin.qq.com/connect/oauth2/authorize?" . http_build_query([
-            'appid' => $appId,
-            'redirect_uri' => urlencode($redirectUrl),
+        $state = bin2hex(random_bytes(16));
+        $url   = 'https://open.weixin.qq.com/connect/oauth2/authorize?' . http_build_query([
+            'appid'         => $config['app_id'],
+            'redirect_uri'  => $redirectUrl,
             'response_type' => 'code',
-            'scope' => $scope,
-            'state' => $state
-        ]) . "#wechat_redirect";
+            'scope'         => 'snsapi_userinfo',
+            'state'         => $state,
+        ]) . '#wechat_redirect';
 
         return [
             'code' => 200,
-            'msg' => '获取成功',
-            'data' => [
-                'auth_url' => $authUrl,
-                'state' => $state
-            ]
+            'msg'  => '获取成功',
+            'data' => ['auth_url' => $url, 'state' => $state],
         ];
     }
 
     /**
-     * 同步微信用户信息
+     * 同步微信用户信息（兼容旧路径）
      */
     public function syncWechatUserInfo(array $params): array
     {
-        $code = $params['code'] ?? '';
-        
-        if (empty($code)) {
+        $code = (string) ($params['code'] ?? '');
+        if ($code === '') {
             throw new \Exception('授权码不能为空', 400);
         }
-
-        $config = config('wechat');
-        
-        if (empty($config['app_id']) || empty($config['app_secret'])) {
-            throw new \Exception('微信配置未完成', 500);
-        }
-
-        // 获取access_token
-        $accessToken = $this->getAccessTokenByCode($code, $config['app_id'], $config['app_secret']);
-        
-        // 获取用户信息
-        $userInfo = $this->getUserInfoByToken($accessToken['access_token'], $accessToken['openid']);
-
         return [
             'code' => 200,
-            'msg' => '同步成功',
-            'data' => $userInfo
+            'msg'  => '同步成功',
+            'data' => $this->getUserInfoByCode($code),
+        ];
+    }
+
+    /**
+     * 公众号 code 换取标准化用户信息（供第三方登录复用）
+     */
+    public function getUserInfoByCode(string $code, array $config = []): array
+    {
+        if ($config === []) {
+            $config = $this->configService->get(ThirdPartyPlatform::WECHAT_OA);
+        }
+        if (empty($config['app_id']) || empty($config['app_secret'])) {
+            throw new \Exception('微信公众号配置未完成', 500);
+        }
+
+        $token = $this->getAccessTokenByCode($code, (string) $config['app_id'], (string) $config['app_secret']);
+        $user  = $this->getUserInfoByToken((string) $token['access_token'], (string) $token['openid']);
+
+        return [
+            'openid'        => (string) ($token['openid'] ?? ''),
+            'unionid'       => (string) ($token['unionid'] ?? $user['unionid'] ?? ''),
+            'nickname'      => $user['nickname'] ?? '',
+            'avatar'        => $user['headimgurl'] ?? '',
+            'gender'        => (int) ($user['sex'] ?? 0),
+            'country'       => $user['country'] ?? '',
+            'province'      => $user['province'] ?? '',
+            'city'          => $user['city'] ?? '',
+            'access_token'  => (string) ($token['access_token'] ?? ''),
+            'refresh_token' => (string) ($token['refresh_token'] ?? ''),
         ];
     }
 
@@ -97,163 +101,137 @@ class WechatService extends BaseService
      */
     public function getWechatJssdkConfig(array $params): array
     {
-        $url = $params['url'] ?? '';
-        
-        if (empty($url)) {
+        $url = (string) ($params['url'] ?? '');
+        if ($url === '') {
             throw new \Exception('URL不能为空', 400);
         }
 
-        $config = config('wechat');
-        $appId = $config['app_id'] ?? '';
-        
-        if (empty($appId)) {
+        $config = $this->configService->get(ThirdPartyPlatform::WECHAT_OA);
+        $appId  = (string) ($config['app_id'] ?? '');
+        if ($appId === '') {
             throw new \Exception('微信配置未完成', 500);
         }
 
-        // 获取jsapi_ticket
-        $ticket = $this->getJsapiTicket();
-        
-        // 生成签名
-        $nonceStr = $this->generateNonceStr();
+        $ticket    = $this->getJsapiTicket();
+        $nonceStr  = $this->generateNonceStr();
         $timestamp = time();
-        $signature = $this->generateSignature($ticket, $nonceStr, $timestamp, $url);
 
         return [
             'code' => 200,
-            'msg' => '获取成功',
+            'msg'  => '获取成功',
             'data' => [
-                'appId' => $appId,
+                'appId'     => $appId,
                 'timestamp' => $timestamp,
-                'nonceStr' => $nonceStr,
-                'signature' => $signature,
-                'url' => $url
-            ]
+                'nonceStr'  => $nonceStr,
+                'signature' => $this->generateSignature($ticket, $nonceStr, $timestamp, $url),
+                'url'       => $url,
+            ],
         ];
     }
 
-    /**
-     * 通过code获取access_token
-     */
     private function getAccessTokenByCode(string $code, string $appId, string $appSecret): array
     {
-        $url = "https://api.weixin.qq.com/sns/oauth2/access_token?" . http_build_query([
-            'appid' => $appId,
-            'secret' => $appSecret,
-            'code' => $code,
-            'grant_type' => 'authorization_code'
-        ]);
-
-        // 这里应该调用微信API，暂时返回模拟数据
-        return [
-            'access_token' => 'mock_access_token',
-            'expires_in' => 7200,
-            'refresh_token' => 'mock_refresh_token',
-            'openid' => 'mock_openid_' . uniqid(),
-            'scope' => 'snsapi_userinfo'
-        ];
+        $data = json_decode($this->httpGet('https://api.weixin.qq.com/sns/oauth2/access_token', [
+            'appid'      => $appId,
+            'secret'     => $appSecret,
+            'code'       => $code,
+            'grant_type' => 'authorization_code',
+        ]), true);
+        if (!is_array($data) || empty($data['access_token']) || empty($data['openid'])) {
+            throw new \Exception('微信授权失败：' . ($data['errmsg'] ?? '未知错误'), 400);
+        }
+        return $data;
     }
 
-    /**
-     * 通过token获取用户信息
-     */
     private function getUserInfoByToken(string $accessToken, string $openid): array
     {
-        $url = "https://api.weixin.qq.com/sns/userinfo?" . http_build_query([
+        $data = json_decode($this->httpGet('https://api.weixin.qq.com/sns/userinfo', [
             'access_token' => $accessToken,
-            'openid' => $openid,
-            'lang' => 'zh_CN'
-        ]);
-
-        // 这里应该调用微信API，暂时返回模拟数据
-        return [
-            'openid' => $openid,
-            'nickname' => '微信用户',
-            'sex' => 1,
-            'province' => '广东省',
-            'city' => '深圳市',
-            'country' => '中国',
-            'headimgurl' => '',
-            'privilege' => [],
-            'unionid' => ''
-        ];
+            'openid'       => $openid,
+            'lang'         => 'zh_CN',
+        ]), true);
+        if (!is_array($data) || empty($data['openid'])) {
+            throw new \Exception('获取微信用户信息失败', 400);
+        }
+        return $data;
     }
 
-    /**
-     * 获取jsapi_ticket
-     */
     private function getJsapiTicket(): string
     {
-        // 检查缓存
         $cacheKey = 'wechat_jsapi_ticket';
-        $ticket = Redis::get($cacheKey);
-        
+        $ticket   = Redis::get($cacheKey);
         if ($ticket) {
-            return $ticket;
+            return (string) $ticket;
         }
 
-        // 获取access_token
-        $accessToken = $this->getAccessToken();
-        
-        // 获取ticket
-        $url = "https://api.weixin.qq.com/cgi-bin/ticket/getticket?access_token={$accessToken}&type=jsapi";
-        
-        // 这里应该调用微信API，暂时返回模拟数据
-        $mockTicket = 'mock_jsapi_ticket_' . uniqid();
-        
-        // 缓存2小时
-        Redis::setex($cacheKey, 7200, $mockTicket);
-        
-        return $mockTicket;
+        $data = json_decode($this->httpGet('https://api.weixin.qq.com/cgi-bin/ticket/getticket', [
+            'access_token' => $this->getAccessToken(),
+            'type'         => 'jsapi',
+        ]), true);
+        if (!is_array($data) || (int) ($data['errcode'] ?? -1) !== 0 || empty($data['ticket'])) {
+            throw new \Exception('获取 JSSDK ticket 失败', 500);
+        }
+
+        Redis::setex($cacheKey, 7200, (string) $data['ticket']);
+        return (string) $data['ticket'];
     }
 
-    /**
-     * 获取access_token
-     */
     private function getAccessToken(): string
     {
-        // 检查缓存
-        $cacheKey = 'wechat_access_token';
+        $cacheKey    = 'wechat_access_token';
         $accessToken = Redis::get($cacheKey);
-        
         if ($accessToken) {
-            return $accessToken;
+            return (string) $accessToken;
         }
 
-        $config = config('wechat');
-        $url = "https://api.weixin.qq.com/cgi-bin/token?" . http_build_query([
-            'grant_type' => 'client_credential',
-            'appid' => $config['app_id'],
-            'secret' => $config['app_secret']
-        ]);
+        $config = $this->configService->get(ThirdPartyPlatform::WECHAT_OA);
+        if (empty($config['app_id']) || empty($config['app_secret'])) {
+            throw new \Exception('微信公众号配置未完成', 500);
+        }
 
-        // 这里应该调用微信API，暂时返回模拟数据
-        $mockToken = 'mock_access_token_' . uniqid();
-        
-        // 缓存2小时
-        Redis::setex($cacheKey, 7200, $mockToken);
-        
-        return $mockToken;
+        $data = json_decode($this->httpGet('https://api.weixin.qq.com/cgi-bin/token', [
+            'grant_type' => 'client_credential',
+            'appid'      => $config['app_id'],
+            'secret'     => $config['app_secret'],
+        ]), true);
+        if (!is_array($data) || empty($data['access_token'])) {
+            throw new \Exception('获取微信 access_token 失败', 500);
+        }
+
+        Redis::setex($cacheKey, 7200, (string) $data['access_token']);
+        return (string) $data['access_token'];
     }
 
-    /**
-     * 生成随机字符串
-     */
     private function generateNonceStr(int $length = 16): string
     {
-        $chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        $str = "";
+        $chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $str   = '';
         for ($i = 0; $i < $length; $i++) {
-            $str .= substr($chars, mt_rand(0, strlen($chars) - 1), 1);
+            $str .= $chars[random_int(0, strlen($chars) - 1)];
         }
         return $str;
     }
 
-    /**
-     * 生成签名
-     */
     private function generateSignature(string $ticket, string $nonceStr, int $timestamp, string $url): string
     {
         $string = "jsapi_ticket={$ticket}&noncestr={$nonceStr}&timestamp={$timestamp}&url={$url}";
         return sha1($string);
+    }
+
+    private function httpGet(string $url, array $params = []): string
+    {
+        if ($params) {
+            $url .= '?' . http_build_query($params);
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_TIMEOUT        => 15,
+        ]);
+        $response = curl_exec($ch);
+        curl_close($ch);
+        return is_string($response) ? $response : '';
     }
 }

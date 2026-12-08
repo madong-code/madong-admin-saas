@@ -35,7 +35,7 @@ class AllowCrossOriginMiddleware implements MiddlewareInterface
         $response->withHeaders([
             'Access-Control-Allow-Origin'      => '*',
             'Access-Control-Allow-Credentials' => 'true',
-            'Access-Control-Allow-Headers'     => 'Authorization, Content-Type, If-Match, If-Modified-Since, If-None-Match, If-Unmodified-Since, X-Requested-With,Origin',
+            'Access-Control-Allow-Headers'     => 'Authorization, Content-Type, If-Match, If-Modified-Since, If-None-Match, If-Unmodified-Since, X-Requested-With, Origin, X-Tenant-Id',
             'Access-Control-Allow-Methods'     => 'GET,POST,PUT,DELETE,OPTIONS,PATCH',
         ]);
         return $response;

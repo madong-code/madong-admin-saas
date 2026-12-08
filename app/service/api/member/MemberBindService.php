@@ -249,6 +249,8 @@ class MemberBindService extends BaseService
             2 => 'https://open.weixin.qq.com/connect/qrconnect?appid=' . config('third_party.wechat.app_id', '') . '&redirect_uri=' . urlencode($baseUrl . '/api/auth/wechat/callback?scene=' . $sceneId) . '&response_type=code&scope=snsapi_login',
             3 => 'https://api.weibo.com/oauth2/authorize?client_id=' . config('third_party.weibo.app_id', '') . '&response_type=code&redirect_uri=' . urlencode($baseUrl . '/api/auth/weibo/callback?scene=' . $sceneId),
             4 => 'https://open.douyin.com/oauth2/authorize?client_key=' . config('third_party.douyin.app_id', '') . '&response_type=code&redirect_uri=' . urlencode($baseUrl . '/api/auth/douyin/callback?scene=' . $sceneId) . '&scope=user_info',
+            7 => 'https://gitee.com/oauth/authorize?client_id=' . config('third_party.gitee.app_id', '') . '&redirect_uri=' . urlencode($baseUrl . '/api/auth/gitee/callback?scene=' . $sceneId) . '&response_type=code&scope=user_info',
+            8 => 'https://github.com/login/oauth/authorize?client_id=' . config('third_party.github.app_id', '') . '&redirect_uri=' . urlencode($baseUrl . '/api/auth/github/callback?scene=' . $sceneId) . '&scope=read:user%20user:email',
         ];
 
         $authUrl = $bindUrls[$platform] ?? '';

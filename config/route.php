@@ -256,6 +256,14 @@ Route::get('/favicon.ico', function () {
 require_once base_path('core/communication/mcp/route.php');
 
 /**
+ * CORS 预检统一响应：由 AllowCrossOriginMiddleware 补齐 Access-Control-* 头。
+ * 必须放在默认路由关闭前，避免 OPTIONS 落入 404 fallback 而绕过全局中间件。
+ */
+Route::options('/[{path:.+}]', function () {
+    return response('');
+});
+
+/**
  * 关闭默认路由
  */
 Route::disableDefaultRoute();
