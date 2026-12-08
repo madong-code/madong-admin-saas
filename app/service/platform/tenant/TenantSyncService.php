@@ -96,8 +96,9 @@ class TenantSyncService extends BaseService
             return ['count' => 0, 'message' => '无有效权限模板，跳过菜单同步'];
         }
 
-        // 1. 获取模板菜单记录
+        // 1. 获取租户管理端模板菜单（app=platform 仅供平台端使用，不能同步到租户后台）
         $allTemplates = MenuTemplate::where('enabled', 1)
+            ->where('app', 'admin')
             ->orderBy('sort', 'asc')
             ->get()
             ->toArray();

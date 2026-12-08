@@ -375,8 +375,9 @@ class MenuService extends BaseService
      */
     public function syncTemplateMenus(int $tenantId, string $mode = 'field'): array
     {
-        // 1. 获取所有模板菜单（启用状态）
+        // 1. 获取租户管理端模板菜单（app=platform 仅供平台端使用，不能同步到租户后台）
         $templates = MenuTemplate::where('enabled', 1)
+            ->where('app', 'admin')
             ->orderBy('sort')
             ->get()
             ->toArray();
@@ -454,8 +455,9 @@ class MenuService extends BaseService
             return ['tenant_id' => $tenantId, 'mode' => $mode, 'count' => 0];
         }
 
-        // 1. 从 saas_template_menu 获取模板菜单（permissionIds 是模板ID）
+        // 1. 从 saas_template_menu 获取租户管理端模板菜单（app=platform 不参与租户授权）
         $allEnabled = MenuTemplate::where('enabled', 1)
+            ->where('app', 'admin')
             ->orderBy('sort', 'asc')
             ->get()
             ->toArray();
