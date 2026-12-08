@@ -16,6 +16,7 @@ use support\Request;
 return [
 
     'name'                 => env('APP_NAME', 'MD-Admin'),
+    'url'                  => env('APP_URL', ''),
     'debug'                => env('APP_DEBUG', false),
     "lang"                 => \app\enum\common\LangEnum::ZhCN->value,//默认语言
     'error_reporting'      => E_ALL,

@@ -18,6 +18,7 @@ use app\adminapi\middleware\AccessTokenMiddleware;
 use app\adminapi\middleware\OperationMiddleware;
 use app\adminapi\middleware\PermissionMiddleware;
 use app\service\admin\web\SiteConfigService;
+use app\service\admin\web\ThirdPartyConfigService;
 use core\foundation\tool\Json;
 use madong\swagger\attribute\Permission;
 use madong\swagger\annotation\response\SimpleResponse;
@@ -34,8 +35,10 @@ use support\Request;
 #[Middleware(AccessTokenMiddleware::class, PermissionMiddleware::class, OperationMiddleware::class)]
 final class SiteConfigController
 {
-    public function __construct(protected SiteConfigService $service)
-    {
+    public function __construct(
+        protected SiteConfigService $service,
+        protected ThirdPartyConfigService $thirdPartyConfigService,
+    ) {
     }
 
     #[OA\Get(path: '/web/site-config', summary: '站点设置详情', tags: ['站点设置'])]
@@ -80,6 +83,47 @@ final class SiteConfigController
     {
         try {
             $data = $this->service->save((array) $request->post());
+            return Json::success('操作成功', $data);
+        } catch (\Throwable $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
+    #[OA\Get(path: '/web/site-config/third-party', summary: '第三方登录配置详情（密钥脱敏，按当前租户）', tags: ['站点设置'])]
+    #[Permission(code: 'web:site:read')]
+    #[SimpleResponse(schema: [], example: [])]
+    public function thirdPartyConfig(): \support\Response
+    {
+        try {
+            return Json::success('获取成功', $this->thirdPartyConfigService->get());
+        } catch (\Throwable $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
+    #[OA\Post(
+        path: '/web/site-config/third-party',
+        summary: '保存第三方登录配置（白名单 merge；空密钥保持原值；reset 恢复默认值）',
+        tags: ['站点设置'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(properties: [
+                new OA\Property(property: 'global_enabled', type: 'boolean', example: true),
+                new OA\Property(property: 'register_verify_method', type: 'string', example: 'email'),
+                new OA\Property(property: 'platforms', type: 'object', example: [
+                    'qq' => ['enabled' => 1, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'title' => 'QQ', 'icon' => 'ri:qq-fill', 'color' => '#12b7f5', 'sort' => 10, 'web_display' => 1],
+                ]),
+                new OA\Property(property: 'render_scenes', type: 'object', example: []),
+                new OA\Property(property: 'reset', type: 'array', items: new OA\Items(type: 'string'), example: ['wechat']),
+            ])
+        ),
+    )]
+    #[Permission(code: 'web:site:update')]
+    #[SimpleResponse(schema: [], example: [])]
+    public function saveThirdPartyConfig(Request $request): \support\Response
+    {
+        try {
+            $data = $this->thirdPartyConfigService->save((array) $request->post());
             return Json::success('操作成功', $data);
         } catch (\Throwable $e) {
             return Json::fail($e->getMessage());

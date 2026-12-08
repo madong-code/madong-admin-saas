@@ -10,6 +10,29 @@
  * Official Website: http://www.madong.tech
  */
 
+$thirdPartyPlatforms = [
+    'qq'        => ['enabled' => 0, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'title' => 'QQ', 'icon' => 'ri:qq-fill', 'color' => '#12b7f5', 'sort' => 10, 'web_display' => 1],
+    'wechat'    => ['enabled' => 0, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'title' => '微信', 'icon' => 'ri:wechat-fill', 'color' => '#07c160', 'sort' => 20, 'web_display' => 1],
+    'weibo'     => ['enabled' => 0, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'title' => '微博', 'icon' => 'ri:weibo-fill', 'color' => '#e6162d', 'sort' => 30, 'web_display' => 1],
+    'douyin'    => ['enabled' => 0, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'title' => '抖音', 'icon' => 'ri:tiktok-fill', 'color' => '#161823', 'sort' => 40, 'web_display' => 1],
+    'wechat_oa' => ['enabled' => 0, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'token' => '', 'aes_key' => '', 'title' => '微信公众号', 'icon' => 'ri:wechat-2-fill', 'color' => '#07c160', 'sort' => 50, 'web_display' => 2],
+    'weapp'     => ['enabled' => 0, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'title' => '微信小程序', 'icon' => 'ri:wechat-2-fill', 'color' => '#07c160', 'sort' => 60, 'web_display' => 0],
+    'gitee'     => ['enabled' => 0, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'title' => 'Gitee', 'icon' => 'ri:gitee-fill', 'color' => '#c71d23', 'sort' => 70, 'web_display' => 1],
+    'github'    => ['enabled' => 0, 'app_id' => '', 'app_secret' => '', 'redirect_uri' => '', 'title' => 'GitHub', 'icon' => 'ri:github-fill', 'color' => '#24292f', 'sort' => 80, 'web_display' => 1],
+];
+
+$thirdPartySceneItems = [];
+foreach ($thirdPartyPlatforms as $thirdPartyKey => $thirdPartyConfig) {
+    $thirdPartySceneItems[$thirdPartyKey] = [
+        'enabled' => 1,
+        'title'   => $thirdPartyConfig['title'],
+        'icon'    => $thirdPartyConfig['icon'],
+        'color'   => $thirdPartyConfig['color'],
+        'sort'    => $thirdPartyConfig['sort'],
+        'visible' => $thirdPartyConfig['web_display'],
+    ];
+}
+
 return [
     [
         'group_code' => 'default',
@@ -21,6 +44,7 @@ return [
             'is_auth_register' => 1,
             'is_bind_mobile'   => 0,
             'is_wechat_scan'   => 0,
+            'is_third_party'   => 0,
             'agreement_show'   => 0,
         ],
         'is_sys'     => 1,
@@ -31,6 +55,36 @@ return [
         'updated_by' => 1,
         'deleted_at' => null,
         'remark'     => '',
+    ],
+    [
+        'group_code' => 'default',
+        'code'       => 'web_third_party_config',
+        'name'       => '第三方登录配置',
+        'content'    => [
+            'platforms'     => $thirdPartyPlatforms,
+            'render_scenes' => [
+                'web_login' => [
+                    'name'    => '登录弹窗',
+                    'builtin' => 1,
+                    'enabled' => 1,
+                    'items'   => $thirdPartySceneItems,
+                ],
+                'member_bind' => [
+                    'name'    => '会员中心绑定',
+                    'builtin' => 1,
+                    'enabled' => 1,
+                    'items'   => $thirdPartySceneItems,
+                ],
+            ],
+        ],
+        'is_sys'     => 1,
+        'enabled'    => 1,
+        'created_at' => time(),
+        'created_by' => 1,
+        'updated_at' => time(),
+        'updated_by' => 1,
+        'deleted_at' => null,
+        'remark'     => 'web 站点第三方账号关联登录配置（后台可覆盖，config/* 仅作默认值）',
     ],
     [
         'group_code' => 'default',
