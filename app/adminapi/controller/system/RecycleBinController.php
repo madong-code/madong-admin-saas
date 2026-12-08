@@ -123,4 +123,28 @@ final class RecycleBinController extends Crud
             return Json::fail($e->getMessage());
         }
     }
+
+    #[OA\Put(
+        path: '/system/recycle/restore',
+        summary: '批量恢复',
+        tags: ['数据回收站'],
+    )]
+    #[Permission(code: 'system:recycle:recover')]
+    #[SimpleResponse(schema: [], example: [])]
+    public function batchRestore(Request $request): \support\Response
+    {
+        try {
+            $ids = $request->input('ids', []);
+            if (is_string($ids)) {
+                $ids = explode(',', $ids);
+            }
+            if (empty($ids)) {
+                return Json::fail('请选择要恢复的回收站记录');
+            }
+            $this->service->restoreRecycleBins($ids);
+            return Json::success('ok');
+        } catch (\Exception $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
 }

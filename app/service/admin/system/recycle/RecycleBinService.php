@@ -57,6 +57,30 @@ class RecycleBinService extends BaseService
     }
 
     /**
+     * 批量恢复
+     *
+     * @param array $recycleIds
+     *
+     * @throws \Throwable
+     */
+    public function restoreRecycleBins(array $recycleIds): void
+    {
+        if (empty($recycleIds)) {
+            throw new AdminException('请选择要恢复的回收站记录');
+        }
+        $this->transaction(function () use ($recycleIds) {
+            foreach ($recycleIds as $recycleId) {
+                $record = $this->dao->get($recycleId, null, [], '');
+                if (empty($record)) {
+                    continue;
+                }
+                $this->restoreOriginalData($record);
+                $record->delete();
+            }
+        });
+    }
+
+    /**
      * 恢复原始数据
      */
     protected function restoreOriginalData(RecycleBin $record): void
