@@ -22,6 +22,7 @@ use app\adminapi\schema\request\system\ConfigGroupQueryRequest;
 use app\adminapi\schema\request\system\ConfigQueryRequest;
 use app\adminapi\schema\request\system\ConfigValueRequest;
 use app\service\admin\system\config\ConfigService;
+use app\service\admin\system\config\ConfigTestService;
 use core\foundation\tool\Json;
 use madong\swagger\annotation\response\SimpleResponse;
 use madong\swagger\attribute\AllowAnonymous;
@@ -34,9 +35,12 @@ use WebmanTech\Swagger\DTO\SchemaConstants;
 #[Middleware(AccessTokenMiddleware::class, PermissionMiddleware::class, OperationMiddleware::class)]
 final class ConfigController extends Crud
 {
-    public function __construct(ConfigService $service)
+    private ConfigTestService $testService;
+
+    public function __construct(ConfigService $service, ConfigTestService $testService)
     {
-        $this->service = $service;
+        $this->service     = $service;
+        $this->testService = $testService;
     }
 
 
@@ -108,6 +112,44 @@ final class ConfigController extends Crud
             $result = $this->service->config($code, [], $options);
             return Json::success('操作成功', $result);
         } catch (\Exception $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
+    #[OA\Post(
+        path: "/system/config/test/email",
+        summary: "测试邮件配置",
+        tags: ["系统配置"],
+    )]
+    #[Permission(code: 'system:config:update')]
+    #[SimpleResponse(schema: [], example: [])]
+    public function testEmail(Request $request): \support\Response
+    {
+        try {
+            $email    = (string) $request->post('email', '');
+            $template = (string) $request->post('template', '');
+            $result   = $this->testService->testEmail($email, $template);
+            return Json::success('测试邮件已提交发送', $result);
+        } catch (\Throwable $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
+    #[OA\Post(
+        path: "/system/config/test/sms",
+        summary: "测试短信配置",
+        tags: ["系统配置"],
+    )]
+    #[Permission(code: 'system:config:update')]
+    #[SimpleResponse(schema: [], example: [])]
+    public function testSms(Request $request): \support\Response
+    {
+        try {
+            $mobile   = (string) $request->post('mobile', '');
+            $template = (string) $request->post('template', '');
+            $result   = $this->testService->testSms($mobile, $template);
+            return Json::success('测试短信已提交发送', $result);
+        } catch (\Throwable $e) {
             return Json::fail($e->getMessage());
         }
     }
