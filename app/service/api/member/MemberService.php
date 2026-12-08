@@ -111,6 +111,11 @@ class MemberService extends BaseService
         $member->phone = $data['phone'];
         $member->save();
 
+        // 当前会员信息有缓存，绑定后必须清除，否则 /member/user-info 仍返回旧手机号
+        /** @var CurrentMember $currentMember */
+        $currentMember = Container::make(CurrentMember::class);
+        $currentMember->clearCache($memberId);
+
         return [
             'code' => 200,
             'msg'  => '绑定成功',
