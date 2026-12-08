@@ -87,12 +87,13 @@ class MailService
         $relayHost = getenv('SMTP_HOST_OVERRIDE') ?: ($_ENV['SMTP_HOST_OVERRIDE'] ?? '');
         $relayPort = getenv('SMTP_PORT_OVERRIDE') ?: ($_ENV['SMTP_PORT_OVERRIDE'] ?? '');
 
+        // 顺序必须与 configure() 参数一致：host, username, password, port, encryption
         $this->directConfig = [
             $host ?? $config['Host'],
             $username ?? $config['Username'],
             $password ?? $config['Password'],
+            (string) ($port ?? $config['Port']),
             $encryption ?? $config['SMTPSecure'],
-            (int) ($port ?? $config['Port']),
         ];
         $this->relayConfigured = $relayHost !== '' && !$forceDirect;
 
