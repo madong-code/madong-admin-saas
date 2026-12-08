@@ -171,4 +171,53 @@ final class DeptController extends Crud
         return parent::show($request);
     }
 
+    #[OA\Get(
+        path: '/system/dept/tree',
+        summary: '部门树（选择器用）',
+        tags: ['部门管理'],
+    )]
+    #[Permission(code: 'org:dept:list')]
+    #[SimpleResponse(example: '{"code":0,"msg":"success","data":[]}')]
+    public function tree(Request $request): \support\Response
+    {
+        try {
+            $depts = \app\model\system\org\Dept::query()
+                ->where('enabled', 1)
+                ->whereNull('deleted_at')
+                ->orderBy('sort', 'asc')
+                ->orderBy('id', 'asc')
+                ->get(['id', 'pid', 'name', 'code', 'sort'])
+                ->toArray();
+
+            return Json::success('ok', $this->buildDeptTree($depts, '0'));
+        } catch (\Throwable $e) {
+            return Json::fail($e->getMessage());
+        }
+    }
+
+    /**
+     * 组装部门树（根部门 pid 可能为 null 或 '0'，统一按 '0' 处理）
+     */
+    private function buildDeptTree(array $items, string $parentId = '0'): array
+    {
+        $tree = [];
+        foreach ($items as $item) {
+            $nodePid = ($item['pid'] === null || $item['pid'] === '') ? '0' : (string) $item['pid'];
+            if ($nodePid === $parentId) {
+                $node = [
+                    'id'   => (string) $item['id'],
+                    'pid'  => $nodePid,
+                    'name' => $item['name'],
+                    'code' => $item['code'] ?? '',
+                ];
+                $children = $this->buildDeptTree($items, (string) $item['id']);
+                if (!empty($children)) {
+                    $node['children'] = $children;
+                }
+                $tree[] = $node;
+            }
+        }
+        return $tree;
+    }
+
 }
