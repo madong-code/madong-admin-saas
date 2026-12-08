@@ -45,6 +45,9 @@ class MailService
 
     protected ?PHPMailer $mailer;
     protected string $groupCode;
+    protected bool $relayConfigured = false;
+    protected array $directConfig = [];
+    protected bool $directRetryAttempted = false;
 
     public function __construct($host = null, $username = null, $password = null, $port = null, $encryption = null, string $groupCode = 'default')
     {
@@ -68,8 +71,14 @@ class MailService
         return Container::make($class);
     }
 
-    protected function configure(?string $host = null, ?string $username = null, ?string $password = null, ?string $port = null, ?string $encryption = null): void
-    {
+    protected function configure(
+        ?string $host = null,
+        ?string $username = null,
+        ?string $password = null,
+        ?string $port = null,
+        ?string $encryption = null,
+        bool $forceDirect = false
+    ): void {
         $configService = $this->resolveConfigService();
         $config        = $configService->config(self::SETTING_CONFIG_CODE, [], ['group_code' => $this->groupCode]);
         if (empty($config) || empty($config['Host']) || empty($config['Username'])) {
@@ -78,15 +87,24 @@ class MailService
         $relayHost = getenv('SMTP_HOST_OVERRIDE') ?: ($_ENV['SMTP_HOST_OVERRIDE'] ?? '');
         $relayPort = getenv('SMTP_PORT_OVERRIDE') ?: ($_ENV['SMTP_PORT_OVERRIDE'] ?? '');
 
+        $this->directConfig = [
+            $host ?? $config['Host'],
+            $username ?? $config['Username'],
+            $password ?? $config['Password'],
+            $encryption ?? $config['SMTPSecure'],
+            (int) ($port ?? $config['Port']),
+        ];
+        $this->relayConfigured = $relayHost !== '' && !$forceDirect;
+
         $this->mailer->isSMTP(); // 使用 SMTP
-        $this->mailer->Host       = $host ?? ($relayHost ?: $config['Host']); // 显式参数 > 本地中继 > 后台配置
+        $this->mailer->Host       = $host ?? ($this->relayConfigured ? $relayHost : $config['Host']); // 显式参数 > 本地中继 > 后台配置
         $this->mailer->SMTPAuth   = true; // 启用 SMTP 身份验证
         $this->mailer->Username   = $username ?? $config['Username']; // 默认 SMTP 用户名
         $this->mailer->Password   = $password ?? $config['Password']; // 默认 SMTP 密码
         $this->mailer->SMTPSecure = $encryption ?? $config['SMTPSecure']; // 默认加密方式
-        $this->mailer->Port       = (int) ($port ?? ($relayPort !== '' ? $relayPort : $config['Port'])); // 默认 TCP 端口号
+        $this->mailer->Port       = (int) ($port ?? ($this->relayConfigured && $relayPort !== '' ? $relayPort : $config['Port'])); // 默认 TCP 端口号
         $this->mailer->Timeout    = 10; // 避免 SMTP 不可达时长时间阻塞调用方
-        if ($relayHost !== '') {
+        if ($this->relayConfigured) {
             // 本地中继地址与 SMTP 证书域名不同，保留原主机名做证书校验
             $this->mailer->SMTPOptions = ['ssl' => ['peer_name' => (string) $config['Host']]];
         }
@@ -120,7 +138,27 @@ class MailService
             $this->mailer->send();
             return true; // 发送成功
         } catch (Exception $e) {
-            return throw new AdminException($e->getMessage());// 发送失败，返回错误信息
+            $message = $e->getMessage();
+            // 本地中继不可用时，自动回退到后台配置的 SMTP 地址重试一次
+            if (
+                $this->relayConfigured
+                && !$this->directRetryAttempted
+                && str_contains($message, 'Could not connect to SMTP host')
+            ) {
+                $this->directRetryAttempted = true;
+                $this->relayConfigured      = false;
+                $this->configure(
+                    $this->directConfig[0],
+                    $this->directConfig[1],
+                    $this->directConfig[2],
+                    $this->directConfig[3],
+                    $this->directConfig[4],
+                    true
+                );
+                $this->mailer->clearAddresses();
+                return $this->send($to, $subject, $content, $fromName);
+            }
+            return throw new AdminException($message);// 发送失败，返回错误信息
         }
     }
 

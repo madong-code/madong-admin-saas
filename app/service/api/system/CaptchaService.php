@@ -124,7 +124,7 @@ class CaptchaService extends BaseService
      */
     private function sendSms(string $mobile, string $code, string $type): void
     {
-        $mode = strtolower(trim((string) ($this->getSmsConfig()['mode'] ?? '')));
+        $mode = strtolower(trim((string)($this->getSmsConfig()['mode'] ?? '')));
 
         // 个人开发者测试路线：使用号码认证服务的赠送签名/模板，不需要企业资质
         if ($mode === 'dypns' || $mode === 'dypns_test') {
@@ -134,7 +134,7 @@ class CaptchaService extends BaseService
                 $rendered = MessageTemplateFacade::render(
                     'sms',
                     $templateKey,
-                    ['code' => $code],
+                    ['code' => $code, 'min' => 10],
                     ['source' => 'system', 'gateway' => 'dypns']
                 );
                 $templateCode = trim((string)($rendered['template_id'] ?? ''));
@@ -147,9 +147,9 @@ class CaptchaService extends BaseService
                 $smsService = Container::make(DypnsSmsService::class);
                 $smsService->send($mobile, $code, 10, $templateCode !== '' ? $templateCode : null);
                 Log::info('短信发送成功', [
-                    'mobile'       => $mobile,
-                    'scene'        => $type,
-                    'mode'         => $mode,
+                    'mobile'        => $mobile,
+                    'scene'         => $type,
+                    'mode'          => $mode,
                     'template_code' => $templateCode !== '' ? $templateCode : 'config',
                 ]);
             } catch (\Throwable $e) {
@@ -184,7 +184,7 @@ class CaptchaService extends BaseService
         try {
             /** @var AliSmsService $smsService */
             $smsService = Container::make(AliSmsService::class);
-            $smsService->send($mobile, (string) $rendered['template_id'], (array) ($rendered['data'] ?? []));
+            $smsService->send($mobile, (string)$rendered['template_id'], (array)($rendered['data'] ?? []));
             Log::info('短信发送成功', [
                 'mobile'      => $mobile,
                 'scene'       => $type,
@@ -201,7 +201,7 @@ class CaptchaService extends BaseService
     }
 
     /**
-     * 将验证码场景映射到 dypns 默认模板键。
+     * 将验证码场景映射到 dypns 默认模板键
      */
     private function dypnsTemplateKey(string $scene): string
     {

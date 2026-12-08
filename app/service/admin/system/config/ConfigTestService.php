@@ -18,10 +18,10 @@ use core\business\tenant\context\TenantContext;
 use core\communication\email\MailService;
 use core\communication\sms\AliSmsService;
 use core\communication\sms\DypnsSmsService;
-use core\communication\template\MessageTemplateFacade;
 use core\communication\sms\TencentSmsService;
-use core\foundation\exception\handler\AdminException;
+use core\communication\template\MessageTemplateFacade;
 use core\foundation\base\BaseService;
+use core\foundation\exception\handler\AdminException;
 use core\infrastructure\logger\Logger;
 use support\Container;
 use support\Redis;
@@ -178,12 +178,12 @@ class ConfigTestService extends BaseService
         }
 
         return [
-            'channel'        => 'sms',
-            'target'         => $this->maskMobile($mobile),
-            'route'          => $route,
-            'template'       => $used['code'],
+            'channel'         => 'sms',
+            'target'          => $this->maskMobile($mobile),
+            'route'           => $route,
+            'template'        => $used['code'],
             'template_source' => $used['from'],
-            'message'        => '测试短信已提交发送',
+            'message'         => '测试短信已提交发送',
         ];
     }
 
@@ -242,44 +242,55 @@ class ConfigTestService extends BaseService
         bool $isDypns
     ): array {
         $candidates = [];
+        $dypnsCodes = $isDypns ? $this->dypnsOperatorCodes() : [];
 
         if ($templateKey !== '') {
             /** @var Template|null $selected */
             $selected = $this->smsTemplateQuery()->where('key', $templateKey)->first();
             if ($selected) {
                 $code = trim((string)($selected->template_id ?? ''));
-                if ($code !== '') {
+                // dypns 只认号码认证的免申请模板，普通短信模板在该路线下必然报“签名或者模版无效”
+                if ($code !== '' && (!$isDypns || in_array($code, $dypnsCodes, true))) {
                     $candidates[] = ['code' => $code, 'from' => 'selected'];
                 }
             }
         }
 
-        /** @var Template|null $default */
-        $default = $this->smsTemplateQuery()
-            ->where(static function ($query) {
-                $query->where('is_system', 1)->orWhere('source', 'system');
-            })
-            ->orderBy('id')
-            ->first();
-        if ($default) {
-            $code = trim((string)($default->template_id ?? ''));
-            if ($code !== '') {
-                $candidates[] = ['code' => $code, 'from' => 'system'];
+        if ($isDypns) {
+            // 号码认证接口对同一号码有 60 秒频控，连续换模板重试会再次触发限流，
+            // 因此这里只取一个合法模板：已保存配置优先，否则取第一个免申请模板。
+            $configured = trim((string)($config['dypns_template_code'] ?? ''));
+            if ($configured !== '' && ($dypnsCodes === [] || in_array($configured, $dypnsCodes, true))) {
+                $candidates[] = ['code' => $configured, 'from' => 'operator'];
+            } elseif ($dypnsCodes !== []) {
+                $candidates[] = ['code' => $dypnsCodes[0], 'from' => 'operator'];
             }
-        }
+        } else {
+            /** @var Template|null $default */
+            $default = $this->smsTemplateQuery()
+                ->where(static function ($query) {
+                    $query->where('is_system', 1)->orWhere('source', 'system');
+                })
+                ->orderBy('id')
+                ->first();
+            if ($default) {
+                $code = trim((string)($default->template_id ?? ''));
+                if ($code !== '') {
+                    $candidates[] = ['code' => $code, 'from' => 'system'];
+                }
+            }
 
-        $operatorCode = $isDypns
-            ? trim((string)($config['dypns_template_code'] ?? ''))
-            : trim((string)($config['template_code'] ?? ''));
-        if ($operatorCode === '') {
-            $gateways = (array) config('core.communication.template.gateways', []);
-            $gateway  = $isDypns ? 'dypns' : ($platform === 'tencent' ? 'tencent' : 'aliyun');
-            $first    = $gateways[$gateway] ?? [];
-            $first    = is_array($first) ? reset($first) : [];
-            $operatorCode = trim((string)(is_array($first) ? ($first['template_id'] ?? '') : ''));
-        }
-        if ($operatorCode !== '') {
-            $candidates[] = ['code' => $operatorCode, 'from' => 'operator'];
+            $operatorCode = trim((string)($config['template_code'] ?? ''));
+            if ($operatorCode === '') {
+                $gateways = (array) config('core.communication.template.gateways', []);
+                $gateway  = $platform === 'tencent' ? 'tencent' : 'aliyun';
+                $first    = $gateways[$gateway] ?? [];
+                $first    = is_array($first) ? reset($first) : [];
+                $operatorCode = trim((string)(is_array($first) ? ($first['template_id'] ?? '') : ''));
+            }
+            if ($operatorCode !== '') {
+                $candidates[] = ['code' => $operatorCode, 'from' => 'operator'];
+            }
         }
 
         $seen   = [];
@@ -292,6 +303,23 @@ class ConfigTestService extends BaseService
             $result[] = $candidate;
         }
         return $result;
+    }
+
+    /**
+     * 号码认证免申请模板编码列表
+     */
+    private function dypnsOperatorCodes(): array
+    {
+        $gateways = (array) config('core.communication.template.gateways', []);
+        $dypns    = $gateways['dypns'] ?? [];
+        $codes    = [];
+        foreach ((array) $dypns as $item) {
+            $code = trim((string)(is_array($item) ? ($item['template_id'] ?? '') : $item));
+            if ($code !== '') {
+                $codes[] = $code;
+            }
+        }
+        return array_values(array_unique($codes));
     }
 
     /**
@@ -347,7 +375,10 @@ class ConfigTestService extends BaseService
 
         $normalized = strtolower($error);
         if (str_contains($normalized, 'frequency') || str_contains($normalized, 'rate limit')) {
-            return '运营商发送频率受限，请稍后再试';
+            return '运营商号码认证频控：同一号码 60 秒内只能发送一次；若持续失败请到号码认证控制台查看频次设置或更换测试号码';
+        }
+        if (str_contains($error, '签名或者模版无效') || str_contains($normalized, 'invalid')) {
+            return '当前模板与短信路线不匹配，请改用号码认证模板或检查模板编码';
         }
 
         if (preg_match('/[\x{4e00}-\x{9fa5}]/u', $error)) {
