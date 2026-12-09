@@ -558,8 +558,8 @@ class AdminService extends BaseService
             throw new AdminException($tenant ? '租户已停用' : '租户不存在（ID: ' . $tenantId . '）');
         }
 
-        // 平台级管理员（is_super、platform、root 类型）允许访问任何租户
-        $isPlatformAdmin = $admin->isSuperAdmin() || $admin->hasType('platform') || $admin->hasType('root');
+        // 平台级管理员（仅 platform/root 类型）允许访问任何租户；租户级 is_super 不得绕过隔离
+        $isPlatformAdmin = $admin->isPlatformAdmin();
 
         if (!$isPlatformAdmin) {
             // 非平台管理员：验证 admin.tenant_id 是否匹配目标租户

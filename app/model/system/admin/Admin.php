@@ -86,6 +86,32 @@ class Admin extends BaseModel
     }
 
     /**
+     * 是否为平台级管理员（仅认 platform/root 管理员类型）。
+     *
+     * is_super 是租户内超级管理员标记，不能作为跨租户权限依据。
+     */
+    public function isPlatformAdmin(): bool
+    {
+        return $this->hasType('platform') || $this->hasType('root');
+    }
+
+    /**
+     * 从 JWT/admin_types 数组判断是否为平台级管理员。
+     *
+     * 兼容字符串格式 ['platform'] 与对象格式 [['code' => 'platform']]。
+     */
+    public static function isPlatformAdminTypes(array $adminTypes): bool
+    {
+        foreach ($adminTypes as $type) {
+            $code = is_array($type) ? ($type['code'] ?? null) : $type;
+            if (in_array($code, ['platform', 'root'], true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 账号-搜索器
      *
      * @param $query

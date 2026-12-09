@@ -15,6 +15,7 @@ namespace app\adminapi\middleware;
 
 use app\adminapi\middleware\helper\SseHelper;
 use app\middleware\traits\PlaygroundTrait;
+use app\model\system\admin\Admin;
 use app\model\tenant\Tenant;
 use core\foundation\exception\handler\UnauthorizedHttpException;
 use core\security\jwt\JwtToken;
@@ -32,7 +33,7 @@ use Webman\MiddlewareInterface;
  * 功能：
  * 1. 检查请求是否需要跳过 Token 验证
  * 2. 验证 JWT Token 有效性
- * 3. 超管自动设置 TenantContext::AdminMode，跳过租户隔离
+ * 3. 平台超管在 admin_bypass 开启时设置 TenantContext::AdminMode；默认仍按当前租户隔离
  * 4. 从 token 中提取租户信息，database 模式建立租户库连接
  */
 #[\Attribute]
@@ -69,15 +70,14 @@ final class AccessTokenMiddleware implements MiddlewareInterface
             $payload = $jwt->getPayloadFromRequest();
             $ext     = $payload['extra'] ?? $payload;
 
-            // 平台级超管设置 AdminMode，跳过租户隔离（由 tenant.field_isolation.admin_bypass 控制）
-            // 仅 admin_types 包含 platform/root 的平台超管才跳过，租户级超管（is_super=1 但无平台类型）仍受隔离
-            if (!empty($ext['is_super'])) {
-                $adminTypes = $ext['admin_types'] ?? [];
-                if ((in_array('platform', $adminTypes) || in_array('root', $adminTypes))
-                    && config('tenant.field_isolation.admin_bypass', false)
-                ) {
-                    TenantContext::setAdminMode(true);
-                }
+            // 平台超管切换租户后默认仍受当前租户隔离；
+            // 仅当 is_super、platform/root 类型与 admin_bypass 同时满足时才进入 AdminMode。
+            $adminTypes = (array) ($ext['admin_types'] ?? []);
+            if (!empty($ext['is_super'])
+                && Admin::isPlatformAdminTypes($adminTypes)
+                && config('tenant.field_isolation.admin_bypass', false)
+            ) {
+                TenantContext::setAdminMode(true);
             }
 
             // 从 token 中的 current_tenant 提取租户ID，按隔离模式建立上下文
