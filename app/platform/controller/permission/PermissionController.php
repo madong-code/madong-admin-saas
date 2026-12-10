@@ -15,25 +15,28 @@ namespace app\platform\controller\permission;
 
 use app\platform\controller\Base;
 use app\platform\validate\permission\PermissionValidate;
-use app\service\admin\system\MenuService;
+use app\service\admin\system\menu\MenuService;
 use core\business\service\FieldPermissionService;
 use core\foundation\tool\Json;
 use madong\swagger\annotation\response\PageResponse;
 use madong\swagger\annotation\response\SimpleResponse;
 use OpenApi\Attributes as OA;
-use support\Container;
 use support\Request;
 
 final class PermissionController extends Base
 {
     protected FieldPermissionService $fieldPermissionService;
     protected MenuService $menuService;
+    protected PermissionValidate $permissionValidate;
 
-    public function __construct(FieldPermissionService $fieldPermissionService)
-    {
+    public function __construct(
+        FieldPermissionService $fieldPermissionService,
+        MenuService $menuService,
+        PermissionValidate $validate
+    ) {
         $this->fieldPermissionService = $fieldPermissionService;
-        $this->menuService = Container::make(MenuService::class);
-        $this->validate = new PermissionValidate();
+        $this->menuService = $menuService;
+        $this->permissionValidate = $validate;
     }
 
     #[OA\Get(
@@ -51,9 +54,10 @@ final class PermissionController extends Base
     public function index(Request $request): \support\Response
     {
         try {
-            $module = $request->input('module');
+            $module = (string) $request->input('module', '');
             $tenantId = $request->input('tenant_id');
-            
+            $tenantId = $tenantId !== null ? (int) $tenantId : null;
+
             $permissions = $this->fieldPermissionService->getAllowedFields($module, $tenantId);
             
             return Json::success('ok', [
@@ -122,8 +126,8 @@ final class PermissionController extends Base
     {
         try {
             $data = $this->insertInput($request);
-            $this->validate->scene('create')->check($data);
-            
+            $this->permissionValidate->scene('create')->check($data);
+
             $model = $this->menuService->save($data);
             if (empty($model)) {
                 return Json::fail('创建权限失败', [], 500);
@@ -171,7 +175,7 @@ final class PermissionController extends Base
             
             $data = $this->insertInput($request);
             $data['id'] = $id;
-            $this->validate->scene('update')->check($data);
+            $this->permissionValidate->scene('update')->check($data);
             
             $this->menuService->update($id, $data);
             return Json::success('更新成功');
@@ -253,9 +257,10 @@ final class PermissionController extends Base
     public function detail(Request $request): \support\Response
     {
         try {
-            $module = $request->route->param('module');
+            $module = (string) $request->route->param('module');
             $tenantId = $request->input('tenant_id');
-            
+            $tenantId = $tenantId !== null ? (int) $tenantId : null;
+
             if (empty($module)) {
                 return Json::fail('模块名称不能为空', [], 400);
             }
@@ -269,13 +274,17 @@ final class PermissionController extends Base
     #[OA\Get(
         path: '/permission-stats',
         summary: '获取权限统计',
-        tags: ['权限管理']
+        tags: ['权限管理'],
+        parameters: [
+            new OA\Parameter(name: 'tenant_id', description: '租户ID', in: 'query', required: true, schema: new OA\Schema(type: 'integer')),
+        ]
     )]
     #[SimpleResponse]
     public function stats(Request $request): \support\Response
     {
         try {
-            return Json::success('ok', $this->fieldPermissionService->getStats());
+            $tenantId = (int) $request->input('tenant_id', 0);
+            return Json::success('ok', $this->fieldPermissionService->getStats($tenantId));
         } catch (\Throwable $e) {
             return Json::fail($e->getMessage());
         }

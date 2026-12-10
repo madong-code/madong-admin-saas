@@ -13,7 +13,7 @@ declare(strict_types=1);
  */
 namespace app\platform\validate\permission;
 
-use app\platform\validate\BaseValidate;
+use core\foundation\base\BaseValidate;
 
 /**
  * 权限管理验证器
