@@ -17,6 +17,8 @@ use support\annotation\Middleware;
  * 安全回归用例：
  * 1. Issue #6 - 菜单单条删除接口必须校验 system:menu:delete；
  * 2. 标准版 Issue #4 - 匿名配置分组读取必须受公开键白名单约束。
+ *
+ * @see https://github.com/madong-code/madong-admin-saas/issues/6
  */
 final class SecurityPermissionAndConfigTest extends TestCase
 {
