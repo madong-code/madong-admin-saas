@@ -477,25 +477,25 @@ class CrontabService extends BaseService
                 $this->validateInteger($minute, "请输入执行分钟", 59);
                 break;
             case TaskScheduleCycle::MONTHLY:
-                $this->validateInteger($day, "请输入执行天数", 31);
+                $this->validateInteger($day, "请输入执行天数", 31, 1);
                 $this->validateInteger($hour, "请输入执行小时", 23);
                 $this->validateInteger($minute, "请输入执行分钟", 59);
                 break;
             case TaskScheduleCycle::YEARLY:
-                $this->validateInteger($month, "请输入执行月份", 12);
-                $this->validateInteger($day, "请输入执行天数", 31);
+                $this->validateInteger($month, "请输入执行月份", 12, 1);
+                $this->validateInteger($day, "请输入执行天数", 31, 1);
                 $this->validateInteger($hour, "请输入执行小时", 23);
                 $this->validateInteger($minute, "请输入执行分钟", 59);
                 break;
             case TaskScheduleCycle::N_HOURS:
-                $this->validateInteger($hour, "请输入N小时", 23);
+                $this->validateInteger($hour, "请输入N小时", 23, 1);
                 break;
             case TaskScheduleCycle::N_MINUTES:
-                $this->validateInteger($minute, "请输入N分钟", 59);
+                $this->validateInteger($minute, "请输入N分钟", 59, 1);
                 break;
             case TaskScheduleCycle::N_SECONDS:
-                $this->validateInteger($second, "请输入N秒数", 59);
-                if (60 % (int)$second !== 0) {
+                $this->validateInteger($second, "请输入N秒数", 60);
+                if ((int)$second < 1 || 60 % (int)$second !== 0) {
                     throw new \Exception('秒级任务必须是60的因数');
                 }
                 break;
@@ -509,9 +509,9 @@ class CrontabService extends BaseService
      *
      * @throws \Exception
      */
-    private function validateInteger($value, $message, $max): void
+    private function validateInteger($value, $message, $max, int $min = 0): void
     {
-        if (!is_numeric($value) || (int)$value < 0 || (int)$value > $max) {
+        if (!is_numeric($value) || (int)$value < $min || (int)$value > $max) {
             throw new \Exception($message);
         }
     }
@@ -539,7 +539,7 @@ class CrontabService extends BaseService
             TaskScheduleCycle::YEARLY => "0 {$minute} {$hour} {$day} {$month} *",
             TaskScheduleCycle::N_HOURS => "0 {$minute} */{$hour} * * *",
             TaskScheduleCycle::N_MINUTES => "0 */{$minute} * * * *", // N分钟
-            TaskScheduleCycle::N_SECONDS => "*/{$second} * * * * *", // N秒
+            TaskScheduleCycle::N_SECONDS => (int) $second === 60 ? '0 * * * * *' : "*/{$second} * * * * *", // N秒
         };
     }
 }

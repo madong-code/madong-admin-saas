@@ -87,12 +87,12 @@ class SchedulerServer
     /**
      * @var \Workerman\RedisQueue\Client|null 订阅实例
      */
-    protected \Workerman\RedisQueue\Client|null $subscribeClient;
+    protected \Workerman\RedisQueue\Client|null $subscribeClient = null;
 
     /**
      * @var \Workerman\RedisQueue\Client|null 通知实例
      */
-    protected \Workerman\RedisQueue\Client|null $publishClient;
+    protected \Workerman\RedisQueue\Client|null $publishClient = null;
 
     /**
      * @param Worker $worker
@@ -185,6 +185,10 @@ class SchedulerServer
         // 这里只有保留一个重启方法,对任务进行任何操作,直接调用重启解决
         if (!in_array($method, ['crontabReload'])) {
             $connection->send(json_encode(['code' => 400, 'msg' => "{$method} is not found"]));
+            return;
+        }
+        if (!$this->publishClient) {
+            $connection->send(json_encode(['code' => 503, 'msg' => '定时任务服务未启用，请设置 APP_TASK_ENABLED=true 并重启']));
             return;
         }
         $this->writeln('发送重启通知');

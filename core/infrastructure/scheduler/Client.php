@@ -26,7 +26,7 @@ class Client
      */
     public static function request(array $param): bool
     {
-        $listen = 'tcp://' . config('core.infrastructure.scheduler.listen');
+        $listen = 'tcp://' . config('core.infrastructure.scheduler.listen', '127.0.0.1:2001');
         try{
             $client = stream_socket_client($listen);
             fwrite($client, json_encode($param) . "\n"); // text协议末尾有个换行符"\n"
