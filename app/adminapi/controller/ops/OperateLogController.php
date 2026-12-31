@@ -71,7 +71,7 @@ final class OperateLogController extends Crud
     }
 
     #[OA\Delete(
-        path: '/logs/operate/{id}',
+        path: '/ops/operate-log/{id}',
         summary: '删除',
         tags: ['日志管理.操作'],
         x: [
