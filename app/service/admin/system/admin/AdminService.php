@@ -663,13 +663,14 @@ class AdminService extends BaseService
             $this->getIpLocation($loginIp),
             $this->getBrowser(request()->header('user-agent', '')),
             $this->getOs(request()->header('user-agent', '')),
-            0,
+            1,
             '登录成功',
             $tokenData['user_name'],
             $tokenData['id'],
             time(),
             $tokenData['access_token'],
-            $tokenData['expires_time']
+            $tokenData['expires_time'],
+            $tenantId
         );
         $event->dispatch();
     }
@@ -690,13 +691,14 @@ class AdminService extends BaseService
             $this->getIpLocation($loginIp),
             $this->getBrowser(request()->header('user-agent', '')),
             $this->getOs(request()->header('user-agent', '')),
-            -1,
+            0,
             $message,
             $adminInfo['user_name'],
             $adminInfo['id'],
             time(),
             '',
-            time()
+            time(),
+            isset($adminInfo['tenant_id']) ? (int) $adminInfo['tenant_id'] : null
         );
         $event->dispatch();
     }

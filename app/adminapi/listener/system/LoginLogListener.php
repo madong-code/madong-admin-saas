@@ -38,6 +38,7 @@ class LoginLogListener extends BaseListener
         $dao = Container::make(LoginLogDao::class);
 
         $dao->save([
+            'tenant_id'   => $event->tenantId,
             'user_id'     => $event->userId,
             'app'         => $event->app,
             'ip'          => $event->ip,

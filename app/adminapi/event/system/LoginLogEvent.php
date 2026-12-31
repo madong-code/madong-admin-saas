@@ -101,7 +101,8 @@ class LoginLogEvent extends BaseEvent
         string|null|int $userId,
         int $loginTime,
         string $accessToken,
-        int $expiresAt
+        int $expiresAt,
+        int|string|null $tenantId = null
     ) {
         $this->name = $name;
         $this->app = $app;
@@ -116,6 +117,7 @@ class LoginLogEvent extends BaseEvent
         $this->loginTime = $loginTime;
         $this->accessToken = $accessToken;
         $this->expiresAt = $expiresAt;
+        $this->tenantId = $tenantId;
     }
 
     public function getEventName(): string
