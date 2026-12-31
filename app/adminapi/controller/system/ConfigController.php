@@ -23,7 +23,9 @@ use app\adminapi\schema\request\system\ConfigQueryRequest;
 use app\adminapi\schema\request\system\ConfigValueRequest;
 use app\service\admin\system\config\ConfigService;
 use app\service\admin\system\config\ConfigTestService;
+use core\foundation\config\PublicConfigWhitelist;
 use core\foundation\tool\Json;
+use core\security\jwt\JwtToken;
 use madong\swagger\annotation\response\SimpleResponse;
 use madong\swagger\attribute\AllowAnonymous;
 use madong\swagger\attribute\Permission;
@@ -62,15 +64,31 @@ final class ConfigController extends Crud
                 return Json::fail('分组编码不能为空');
             }
 
+            $anonymous = $this->isAnonymous();
+            if ($anonymous && !PublicConfigWhitelist::isPublicGroup($group_code)) {
+                return Json::success('操作成功', []);
+            }
             $options = [
-                'enabled_only'  => $request->input('enabled_only', true),
-                'with_metadata' => $request->input('with_metadata', false),
+                'enabled_only'  => $anonymous ? true : $request->input('enabled_only', true),
+                'with_metadata' => $anonymous ? false : $request->input('with_metadata', false),
             ];
-            $result  = $this->service->getByGroup($group_code, [], $options);
+            $result = $this->service->getByGroup($group_code, [], $options);
+            if ($anonymous) {
+                $result = PublicConfigWhitelist::filterPublicConfigs($result);
+            }
             return Json::success('操作成功', $result);
         } catch (\Exception $e) {
 
             return Json::fail($e->getMessage());
+        }
+    }
+
+    private function isAnonymous(): bool
+    {
+        try {
+            return empty((new JwtToken())->id());
+        } catch (\Throwable) {
+            return true;
         }
     }
 

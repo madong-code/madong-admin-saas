@@ -161,6 +161,7 @@ final class MenuController extends Crud
         summary: '删除菜单模板',
          tags: ['菜单模板']
     )]
+    #[Permission(code: 'system:menu:delete')]
     #[SimpleResponse(schema: [], example: [])]
     public function delete(Request $request): \support\Response
     {

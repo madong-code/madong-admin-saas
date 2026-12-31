@@ -15,7 +15,9 @@ namespace app\platform\controller\system;
 
 use app\platform\controller\Base;
 use app\service\platform\system\ConfigService;
+use core\foundation\config\PublicConfigWhitelist;
 use core\foundation\tool\Json;
+use core\security\jwt\JwtToken;
 use madong\swagger\annotation\response\SimpleResponse;
 use madong\swagger\attribute\AllowAnonymous;
 use OpenApi\Attributes as OA;
@@ -78,6 +80,10 @@ final class ConfigController extends Base
             if (empty($code)) {
                 return Json::fail('配置编码不能为空');
             }
+            $anonymous = $this->isAnonymous();
+            if ($anonymous && ($code !== 'site_setting' || !PublicConfigWhitelist::isPublicGroup((string) $request->input('group_code', 'platform')))) {
+                return Json::success('操作成功', []);
+            }
             // 平台端强制默认 group_code = 'platform'，与 admin 端 'system' 隔离
             $groupCode = $request->input('group_code', 'platform');
             $options   = [];
@@ -89,6 +95,9 @@ final class ConfigController extends Base
                 $options['with_upload_info'] = true;
             }
             $result = $this->service->config($code, [], $options);
+            if ($anonymous) {
+                $result = is_array($result) ? PublicConfigWhitelist::filterPublicKeys($result) : [];
+            }
             return Json::success('操作成功', $result);
         } catch (\Throwable $e) {
             return Json::fail($e->getMessage());
@@ -112,14 +121,30 @@ final class ConfigController extends Base
             if (empty($group_code)) {
                 return Json::fail('分组编码不能为空');
             }
+            $anonymous = $this->isAnonymous();
+            if ($anonymous && !PublicConfigWhitelist::isPublicGroup($group_code)) {
+                return Json::success('操作成功', []);
+            }
             $options = [
-                'enabled_only'  => $request->input('enabled_only', true),
-                'with_metadata' => $request->input('with_metadata', false),
+                'enabled_only'  => $anonymous ? true : $request->input('enabled_only', true),
+                'with_metadata' => $anonymous ? false : $request->input('with_metadata', false),
             ];
             $result = $this->service->getByGroup($group_code, [], $options);
+            if ($anonymous) {
+                $result = PublicConfigWhitelist::filterPublicConfigs($result);
+            }
             return Json::success('操作成功', $result);
         } catch (\Throwable $e) {
             return Json::fail($e->getMessage());
+        }
+    }
+
+    private function isAnonymous(): bool
+    {
+        try {
+            return empty((new JwtToken())->id());
+        } catch (\Throwable) {
+            return true;
         }
     }
 
