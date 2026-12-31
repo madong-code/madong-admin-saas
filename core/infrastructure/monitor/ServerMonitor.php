@@ -270,7 +270,7 @@ class ServerMonitor
     {
         // Webman 常驻进程下 $_SERVER['REQUEST_TIME_FLOAT'] 为 worker 启动时间，
         // 由控制器传入本次请求起点以得到真实耗时；未传时保留与原实现一致的兜底。
-        $requestTime = $requestStart ?? (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
+        $requestTime = $requestStart ?? microtime(true);
 
         return [
             ['name' => '进程ID', 'value' => (string) getmypid()],
@@ -278,7 +278,7 @@ class ServerMonitor
             ['name' => '当前内存占用', 'value' => $this->formatBytes(memory_get_usage())],
             ['name' => '峰值内存占用', 'value' => $this->formatBytes(memory_get_peak_usage(true))],
             ['name' => '请求耗时', 'value' => sprintf('%.2f ms', (microtime(true) - $requestTime) * 1000)],
-            ['name' => '请求时间', 'value' => date('Y-m-d H:i:s', (int) ($_SERVER['REQUEST_TIME'] ?? time()))],
+            ['name' => '请求时间', 'value' => date('Y-m-d H:i:s', (int) $requestTime)],
         ];
     }
 
