@@ -20,7 +20,7 @@ use OpenApi\Attributes as OA;
 
 #[OA\Schema(
     title: '服务器监控信息响应模型',
-    description: '服务器CPU、内存、磁盘及PHP环境监控接口的返回数据结构'
+    description: '服务器CPU、内存、磁盘、静态环境配置与动态运行态监控接口的返回数据结构'
 )]
 class ServerMonitorResponse extends BaseResponseDTO
 {
@@ -63,14 +63,31 @@ class ServerMonitorResponse extends BaseResponseDTO
     public object $disk;
 
     #[OA\Property(
-        property: 'php',
-        description: 'PHP环境信息',
-        properties: [
-            new OA\Property(property: 'version', description: 'PHP版本', type: 'string', example: '7.4.33'),
-            new OA\Property(property: 'max_execution_time', description: '最大执行时间(秒)', type: 'integer', example: 30),
-            new OA\Property(property: 'memory_limit', description: '内存限制', type: 'string', example: '128M'),
-        ],
-        type: 'object',
+        property: 'environment',
+        description: '静态环境配置列表',
+        type: 'array',
+        items: new OA\Items(
+            properties: [
+                new OA\Property(property: 'name', description: '配置项名称', type: 'string', example: 'PHP版本'),
+                new OA\Property(property: 'value', description: '配置项值', type: 'string', example: '8.3.0'),
+                new OA\Property(property: 'tags', description: '可选标签列表', type: 'array', items: new OA\Items(type: 'string')),
+            ],
+            type: 'object',
+        ),
     )]
-    public object $php;
+    public array $environment;
+
+    #[OA\Property(
+        property: 'dynamic',
+        description: '动态运行态列表',
+        type: 'array',
+        items: new OA\Items(
+            properties: [
+                new OA\Property(property: 'name', description: '指标名称', type: 'string', example: '进程ID'),
+                new OA\Property(property: 'value', description: '指标值', type: 'string', example: '1234'),
+            ],
+            type: 'object',
+        ),
+    )]
+    public array $dynamic;
 }

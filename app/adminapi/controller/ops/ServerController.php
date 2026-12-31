@@ -42,13 +42,15 @@ final class ServerController extends Crud
     public function index(Request $request): \support\Response
     {
         try {
+            $startTime = microtime(true);
             /** @var ServerMonitor $service */
             $service    = Container::get(ServerMonitor::class);
             $serverInfo = [
-                'cpu'    => $service->getCpuInfo(),
-                'memory' => $service->getMemoryInfo(),
-                'disk'   => $service->getDiskInfo(),
-                'php'    => $service->getPhpInfo(),
+                'cpu'         => $service->getCpuInfo(),
+                'memory'      => $service->getMemoryInfo(),
+                'disk'        => $service->getDiskInfo(),
+                'environment' => $service->getEnvironmentConfig(),
+                'dynamic'     => $service->getDynamicConfig($startTime),
             ];
 
             return Json::success('ok', $serverInfo);
